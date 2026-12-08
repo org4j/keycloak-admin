@@ -1,6 +1,6 @@
 package io.github.org4j.keycloakadmin;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 

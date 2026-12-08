@@ -3,7 +3,7 @@ package io.github.org4j.keycloakadmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import io.github.org4j.observability.ObservabilityAutoConfiguration;
 import java.time.Duration;
 import java.util.Base64;
@@ -103,12 +103,12 @@ class KeycloakAdminIT {
 
   @Test
   void aUserGetsAVerifiedEmailAndARoleAndCanLogIn() {
-    var email = UUID.randomUUID() + "@example.com";
-    var id = admin.createUser(email, email, "correct-horse-42", false, List.of());
+    String email = UUID.randomUUID() + "@example.com";
+    String id = admin.createUser(email, email, "correct-horse-42", false, List.of());
     admin.markEmailVerified(id);
     admin.grantRealmRole(id, "partner");
 
-    var token = passwordToken(email, "correct-horse-42");
+    String token = passwordToken(email, "correct-horse-42");
     assertThat(token).isNotBlank();
     assertThatThrownBy(() -> admin.createUser(email, email, "another-password", false, List.of()))
         .isInstanceOfSatisfying(
@@ -118,14 +118,14 @@ class KeycloakAdminIT {
 
   @Test
   void aClientSecretWorksUntilItIsRotated(CapturedOutput output) {
-    var clientId = "partner-" + UUID.randomUUID().toString().substring(0, 8);
-    var issued = admin.createConfidentialClient(clientId, "partner");
+    String clientId = "partner-" + UUID.randomUUID().toString().substring(0, 8);
+    KeycloakAdmin.IssuedClient issued = admin.createConfidentialClient(clientId, "partner");
     assertThat(clientCredentials(clientId, issued.secret())).isEqualTo(200);
-    var token = clientToken(clientId, issued.secret());
-    var claims = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]));
+    String token = clientToken(clientId, issued.secret());
+    String claims = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]));
     assertThat(claims).as("the client's tokens carry its role").contains("\"partner\"");
 
-    var rotated = admin.rotateSecret(issued.id());
+    String rotated = admin.rotateSecret(issued.id());
     assertThat(clientCredentials(clientId, issued.secret())).isEqualTo(401);
     assertThat(clientCredentials(clientId, rotated)).isEqualTo(200);
     assertThat(output)
@@ -136,15 +136,15 @@ class KeycloakAdminIT {
 
   @Test
   void anInvitedUserGetsAnEmailToSetAPassword() {
-    var email = UUID.randomUUID() + "@example.com";
-    var id = admin.inviteUser(email, "Aziza", List.of(), "merchant-operator");
+    String email = UUID.randomUUID() + "@example.com";
+    String id = admin.inviteUser(email, "Aziza", List.of(), "merchant-operator");
 
-    var user = adminGet("/users/" + id);
+    Map<String, Object> user = adminGet("/users/" + id);
     assertThat(user)
         .containsEntry("firstName", "Aziza")
         .containsEntry("enabled", true)
         .containsEntry("requiredActions", List.of("UPDATE_PASSWORD"));
-    var mails =
+    Map<String, Object> mails =
         RestClient.create("http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025))
             .get()
             .uri("/api/v1/search?query=to:{email}", email)
@@ -167,8 +167,8 @@ class KeycloakAdminIT {
 
   @Test
   void aCreatedUserCarriesTheRequiredActionsAsked() {
-    var email = UUID.randomUUID() + "@example.com";
-    var id =
+    String email = UUID.randomUUID() + "@example.com";
+    String id =
         admin.createUser(
             email, email, "correct-horse-42", true, List.of(KeycloakConstants.CONFIGURE_TOTP));
 
@@ -178,8 +178,8 @@ class KeycloakAdminIT {
 
   @Test
   void anInvitedUserIsEmailedEveryRequiredActionAsked() {
-    var email = UUID.randomUUID() + "@example.com";
-    var id =
+    String email = UUID.randomUUID() + "@example.com";
+    String id =
         admin.inviteUser(
             email, "Aziza", List.of(KeycloakConstants.CONFIGURE_TOTP), "merchant-operator");
 
@@ -188,7 +188,7 @@ class KeycloakAdminIT {
         .as("Keycloak keeps them in no particular order")
         .containsExactlyInAnyOrder(
             KeycloakConstants.UPDATE_PASSWORD, KeycloakConstants.CONFIGURE_TOTP);
-    var mails =
+    Map<String, Object> mails =
         RestClient.create("http://" + MAILPIT.getHost() + ":" + MAILPIT.getMappedPort(8025))
             .get()
             .uri("/api/v1/search?query=to:{email}", email)
@@ -199,15 +199,15 @@ class KeycloakAdminIT {
 
   @Test
   void aRoleIsSwappedAndADisabledUserLosesItsSessionsUntilEnabled() {
-    var email = UUID.randomUUID() + "@example.com";
-    var id = admin.createUser(email, email, "correct-horse-42", true, List.of());
+    String email = UUID.randomUUID() + "@example.com";
+    String id = admin.createUser(email, email, "correct-horse-42", true, List.of());
     admin.grantRealmRole(id, "merchant-operator");
     admin.revokeRealmRole(id, "merchant-operator");
     admin.grantRealmRole(id, "merchant-observer");
-    var claims = claims(passwordToken(email, "correct-horse-42"));
+    String claims = claims(passwordToken(email, "correct-horse-42"));
     assertThat(claims).contains("\"merchant-observer\"").doesNotContain("merchant-operator");
 
-    var refresh = (String) passwordGrant(email, "correct-horse-42").get("refresh_token");
+    String refresh = (String) passwordGrant(email, "correct-horse-42").get("refresh_token");
     admin.disableUser(id);
     assertThat(adminGet("/users/" + id)).containsEntry("enabled", false);
     assertThat(refreshStatus(refresh)).as("the session ended").isEqualTo(400);
@@ -223,8 +223,8 @@ class KeycloakAdminIT {
 
   @Test
   void changingOneFieldOfAUserKeepsTheRest() {
-    var email = UUID.randomUUID() + "@example.com";
-    var created =
+    String email = UUID.randomUUID() + "@example.com";
+    String created =
         admin.createUser(
             email, email, "correct-horse-42", false, List.of(KeycloakConstants.CONFIGURE_TOTP));
     admin.markEmailVerified(created);
@@ -233,7 +233,7 @@ class KeycloakAdminIT {
         .containsEntry("email", email)
         .containsEntry("requiredActions", List.of(KeycloakConstants.CONFIGURE_TOTP));
 
-    var invited = admin.inviteUser(UUID.randomUUID() + "@example.com", "Aziza", List.of());
+    String invited = admin.inviteUser(UUID.randomUUID() + "@example.com", "Aziza", List.of());
     admin.disableUser(invited);
     admin.enableUser(invited);
     assertThat(adminGet("/users/" + invited))
@@ -243,12 +243,12 @@ class KeycloakAdminIT {
 
   @Test
   void aClientWhoseRoleFailsCanBeCreatedOnceMore() {
-    var clientId = "retry-" + UUID.randomUUID().toString().substring(0, 8);
+    String clientId = "retry-" + UUID.randomUUID().toString().substring(0, 8);
     assertThatThrownBy(() -> admin.createConfidentialClient(clientId, "no-such-role"))
         .isInstanceOfSatisfying(
             GeneralException.class,
             e -> assertThat(e.getStatus()).isEqualTo(KeycloakExceptionStatus.KEYCLOAK_REJECTED));
-    var issued = admin.createConfidentialClient(clientId, "partner");
+    KeycloakAdmin.IssuedClient issued = admin.createConfidentialClient(clientId, "partner");
     assertThat(clientCredentials(clientId, issued.secret())).isEqualTo(200);
   }
 
@@ -265,12 +265,12 @@ class KeycloakAdminIT {
   }
 
   private static RestClient.ResponseSpec adminApi(String path) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "password");
     form.add("client_id", "admin-cli");
     form.add("username", "admin");
     form.add("password", "test");
-    var token =
+    Object token =
         RestClient.create()
             .post()
             .uri(url() + "/realms/master/protocol/openid-connect/token")
@@ -287,7 +287,7 @@ class KeycloakAdminIT {
   }
 
   private static Map<String, Object> passwordGrant(String username, String password) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "password");
     form.add("client_id", "demo-portal");
     form.add("username", username);
@@ -302,7 +302,7 @@ class KeycloakAdminIT {
   }
 
   private static int passwordStatus(String username, String password) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "password");
     form.add("client_id", "demo-portal");
     form.add("username", username);
@@ -311,7 +311,7 @@ class KeycloakAdminIT {
   }
 
   private static int refreshStatus(String refreshToken) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "refresh_token");
     form.add("client_id", "demo-portal");
     form.add("refresh_token", refreshToken);
@@ -332,7 +332,7 @@ class KeycloakAdminIT {
   }
 
   private static String clientToken(String clientId, String secret) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "client_credentials");
     form.add("client_id", clientId);
     form.add("client_secret", secret);
@@ -348,7 +348,7 @@ class KeycloakAdminIT {
   }
 
   private static int clientCredentials(String clientId, String secret) {
-    var form = new LinkedMultiValueMap<String, String>();
+    LinkedMultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
     form.add("grant_type", "client_credentials");
     form.add("client_id", clientId);
     form.add("client_secret", secret);

@@ -3,7 +3,7 @@ package io.github.org4j.keycloakadmin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import java.time.Duration;
 import java.util.ResourceBundle;
 import org.junit.jupiter.api.Test;
@@ -19,7 +19,7 @@ class KeycloakStoppedIT {
 
   @Test
   void aStoppedKeycloakIsUnavailable() {
-    var keycloak =
+    GenericContainer<?> keycloak =
         new GenericContainer<>(ResourceBundle.getBundle("images").getString("keycloak"))
             .withCommand("start-dev", "--import-realm")
             .withEnv("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
@@ -45,9 +45,10 @@ class KeycloakStoppedIT {
             "org4j.keycloak-admin.client-secret=local-only")
         .run(
             context -> {
-              var admin = context.getBean(KeycloakAdmin.class);
-              var issued = admin.createConfidentialClient("stopped-it");
-              var health = context.getBean("keycloakHealthIndicator", HealthIndicator.class);
+              KeycloakAdmin admin = context.getBean(KeycloakAdmin.class);
+              KeycloakAdmin.IssuedClient issued = admin.createConfidentialClient("stopped-it");
+              HealthIndicator health =
+                  context.getBean("keycloakHealthIndicator", HealthIndicator.class);
               assertThat(health.health().getStatus()).isEqualTo(Status.UP);
               keycloak.stop();
               assertThat(health.health().getStatus()).isEqualTo(Status.DOWN);

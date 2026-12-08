@@ -9,8 +9,8 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
-import io.github.org4j.error.GeneralException;
-import io.github.org4j.error.StatusThrowable;
+import io.github.org4j.error.exception.GeneralException;
+import io.github.org4j.error.exception.StatusThrowable;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
@@ -132,7 +132,7 @@ class KeycloakAdminTest {
 
     @Test
     void anInviteIsNamedByItsEmailVerifiedAndEmailedEveryRequiredAction() {
-      var actions = "[\"UPDATE_PASSWORD\",\"CONFIGURE_TOTP\"]";
+      String actions = "[\"UPDATE_PASSWORD\",\"CONFIGURE_TOTP\"]";
       server
           .expect(requestTo("http://keycloak/users"))
           .andExpect(

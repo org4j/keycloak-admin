@@ -1,6 +1,6 @@
 package io.github.org4j.keycloakadmin;
 
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import io.github.org4j.keycloakadmin.KeycloakRepresentations.Client;
 import io.github.org4j.keycloakadmin.KeycloakRepresentations.Credential;
 import io.github.org4j.keycloakadmin.KeycloakRepresentations.EmailVerified;
@@ -17,6 +17,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -66,8 +68,8 @@ public class KeycloakAdmin {
       String password,
       boolean emailVerified,
       List<String> requiredActions) {
-    var credential = new Credential(KeycloakConstants.PASSWORD, password, false);
-    var user =
+    Credential credential = new Credential(KeycloakConstants.PASSWORD, password, false);
+    User user =
         new User(username, email, null, true, emailVerified, requiredActions, List.of(credential));
     return call(() -> created(KeycloakConstants.USERS, user, username));
   }
@@ -83,20 +85,20 @@ public class KeycloakAdmin {
    */
   public String inviteUser(
       String email, String firstName, List<String> requiredActions, String... realmRoles) {
-    var actions =
+    List<String> actions =
         Stream.concat(Stream.of(KeycloakConstants.UPDATE_PASSWORD), requiredActions.stream())
             .distinct()
             .toList();
     // E-mail verified already: the only way in is the link e-mailed to this address.
-    var user = new User(email, email, firstName, true, true, actions, null);
+    User user = new User(email, email, firstName, true, true, actions, null);
     return call(
         () -> {
-          var id = created(KeycloakConstants.USERS, user, email);
+          String id = created(KeycloakConstants.USERS, user, email);
           return removedIfFails(
               KeycloakConstants.USER,
               id,
               () -> {
-                for (var role : realmRoles) {
+                for (String role : realmRoles) {
                   realmRole(HttpMethod.POST, id, role);
                 }
                 keycloak
@@ -154,24 +156,24 @@ public class KeycloakAdmin {
    * @throws GeneralException {@code KEYCLOAK_CONFLICT} if a client has that name already
    */
   public IssuedClient createConfidentialClient(String clientId, String... realmRoles) {
-    var client = new Client(clientId, true, false, true, false, false);
+    Client client = new Client(clientId, true, false, true, false, false);
     return call(
         () -> {
-          var id = created(KeycloakConstants.CLIENTS, client, clientId);
+          String id = created(KeycloakConstants.CLIENTS, client, clientId);
           return removedIfFails(
               KeycloakConstants.CLIENT,
               id,
               () -> {
                 if (realmRoles.length > 0) {
-                  var account =
+                  Identified account =
                       keycloak
                           .get()
                           .uri(KeycloakConstants.CLIENT_SERVICE_ACCOUNT, id)
                           .retrieve()
                           .body(Identified.class);
-                  var serviceAccount =
+                  String serviceAccount =
                       required(account == null ? null : account.id(), KeycloakConstants.ID);
-                  for (var role : realmRoles) {
+                  for (String role : realmRoles) {
                     realmRole(HttpMethod.POST, serviceAccount, role);
                   }
                 }
@@ -193,7 +195,7 @@ public class KeycloakAdmin {
   }
 
   private String created(String path, Object representation, String name) {
-    var created =
+    ResponseEntity<Void> created =
         keycloak
             .post()
             .uri(path)
@@ -236,7 +238,7 @@ public class KeycloakAdmin {
   }
 
   private Object realmRole(HttpMethod method, String userId, String name) {
-    var role = keycloak.get().uri(KeycloakConstants.ROLE, name).retrieve().body(Role.class);
+    Role role = keycloak.get().uri(KeycloakConstants.ROLE, name).retrieve().body(Role.class);
     required(role == null ? null : role.id(), KeycloakConstants.ID);
     return keycloak
         .method(method)
@@ -250,8 +252,8 @@ public class KeycloakAdmin {
     try {
       return request.get();
     } catch (RestClientResponseException e) {
-      var status = e.getStatusCode();
-      var refused =
+      HttpStatusCode status = e.getStatusCode();
+      boolean refused =
           status.is4xxClientError()
               && !status.isSameCodeAs(HttpStatus.UNAUTHORIZED)
               && !status.isSameCodeAs(HttpStatus.FORBIDDEN);
@@ -269,7 +271,7 @@ public class KeycloakAdmin {
 
   private static String errorMessage(RestClientResponseException e) {
     try {
-      var body = e.getResponseBodyAs(Failure.class);
+      Failure body = e.getResponseBodyAs(Failure.class);
       if (body == null) {
         return e.getStatusText();
       }
@@ -283,7 +285,7 @@ public class KeycloakAdmin {
   }
 
   private static String secretOf(RestClient.RequestHeadersSpec<?> request) {
-    var answer = request.retrieve().body(Secret.class);
+    Secret answer = request.retrieve().body(Secret.class);
     return required(answer == null ? null : answer.value(), KeycloakConstants.VALUE);
   }
 
@@ -298,7 +300,7 @@ public class KeycloakAdmin {
     if (location == null) {
       throw broken(KeycloakConstants.MISSING_LOCATION);
     }
-    var path = location.getPath();
+    String path = location.getPath();
     return path.substring(path.lastIndexOf('/') + 1);
   }
 
