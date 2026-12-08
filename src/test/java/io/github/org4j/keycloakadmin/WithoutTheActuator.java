@@ -3,6 +3,7 @@ package io.github.org4j.keycloakadmin;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
 
 /**
  * An app started in a class loader that has no actuator, by {@link KeycloakAutoConfigurationTest}.
@@ -16,7 +17,7 @@ public final class WithoutTheActuator {
 
   /** Starts the app and names its {@link KeycloakAdmin} beans. */
   public static String start() {
-    try (var context =
+    try (ConfigurableApplicationContext context =
         new SpringApplicationBuilder(App.class)
             .web(WebApplicationType.NONE)
             .properties(

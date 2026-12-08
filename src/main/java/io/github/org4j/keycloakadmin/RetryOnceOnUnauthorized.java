@@ -17,11 +17,11 @@ class RetryOnceOnUnauthorized implements ClientHttpRequestInterceptor {
   @Override
   public ClientHttpResponse intercept(
       HttpRequest request, byte[] body, ClientHttpRequestExecution execution) throws IOException {
-    var response = execution.execute(request, body);
+    ClientHttpResponse response = execution.execute(request, body);
     if (!response.getStatusCode().isSameCodeAs(HttpStatus.UNAUTHORIZED)) {
       return response;
     }
-    var challenge = response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE);
+    String challenge = response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE);
     if (challenge != null && !challenge.contains(KeycloakConstants.INVALID_TOKEN)) {
       return response;
     }

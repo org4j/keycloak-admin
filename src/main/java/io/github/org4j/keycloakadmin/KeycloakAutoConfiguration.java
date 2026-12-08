@@ -44,25 +44,28 @@ public class KeycloakAutoConfiguration {
       ObjectProvider<RestClient.Builder> builders,
       ObjectProvider<ClientHttpRequestFactoryBuilder<?>> factories,
       ObjectProvider<HttpClientSettings> settings) {
-    var http =
+    ClientHttpRequestFactory http =
         factories
             .getIfAvailable(ClientHttpRequestFactoryBuilder::detect)
             .build(
                 settings
                     .getIfAvailable(HttpClientSettings::defaults)
                     .withTimeouts(keycloak.connectTimeout(), keycloak.readTimeout()));
-    var registration =
+    ClientRegistration registration =
         ClientRegistration.withRegistrationId(KeycloakConstants.REGISTRATION_ID)
             .clientId(keycloak.clientId())
             .clientSecret(keycloak.clientSecret())
             .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS)
             .tokenUri(keycloak.url() + KeycloakConstants.TOKEN_PATH.formatted(keycloak.realm()))
             .build();
-    var registrations = new InMemoryClientRegistrationRepository(registration);
-    var clients = new InMemoryOAuth2AuthorizedClientService(registrations);
-    var manager = new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, clients);
+    InMemoryClientRegistrationRepository registrations =
+        new InMemoryClientRegistrationRepository(registration);
+    InMemoryOAuth2AuthorizedClientService clients =
+        new InMemoryOAuth2AuthorizedClientService(registrations);
+    AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
+        new AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, clients);
     manager.setAuthorizedClientProvider(tokens(http));
-    var login = new OAuth2ClientHttpRequestInterceptor(manager);
+    OAuth2ClientHttpRequestInterceptor login = new OAuth2ClientHttpRequestInterceptor(manager);
     login.setClientRegistrationIdResolver(request -> KeycloakConstants.REGISTRATION_ID);
     login.setAuthorizationFailureHandler(
         OAuth2ClientHttpRequestInterceptor.authorizationFailureHandler(clients));
@@ -79,7 +82,8 @@ public class KeycloakAutoConfiguration {
 
   private static ClientCredentialsOAuth2AuthorizedClientProvider tokens(
       ClientHttpRequestFactory http) {
-    var tokenClient = new RestClientClientCredentialsTokenResponseClient();
+    RestClientClientCredentialsTokenResponseClient tokenClient =
+        new RestClientClientCredentialsTokenResponseClient();
     tokenClient.setRestClient(
         RestClient.builder()
             .requestFactory(http)
@@ -91,7 +95,8 @@ public class KeycloakAutoConfiguration {
                         .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
             .defaultStatusHandler(new OAuth2ErrorResponseErrorHandler())
             .build());
-    var provider = new ClientCredentialsOAuth2AuthorizedClientProvider();
+    ClientCredentialsOAuth2AuthorizedClientProvider provider =
+        new ClientCredentialsOAuth2AuthorizedClientProvider();
     provider.setAccessTokenResponseClient(tokenClient);
     return provider;
   }

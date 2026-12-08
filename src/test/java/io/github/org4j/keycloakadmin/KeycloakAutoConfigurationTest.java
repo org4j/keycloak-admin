@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
-import io.github.org4j.error.GeneralException;
+import io.github.org4j.error.exception.GeneralException;
 import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -91,21 +91,22 @@ class KeycloakAutoConfigurationTest {
 
     @Test
     void anAppWithoutTheActuatorStarts() throws Exception {
-      var urls =
+      URL[] urls =
           Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator, -1))
               .filter(entry -> !entry.contains("spring-boot-health"))
               .map(KeycloakAutoConfigurationTest::url)
               .toArray(URL[]::new);
-      try (var withoutActuator = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+      try (URLClassLoader withoutActuator =
+          new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
         assertThat(
                 withoutActuator.getResource(
                     HealthIndicator.class.getName().replace('.', '/') + ".class"))
             .isNull();
-        var thread = Thread.currentThread();
-        var original = thread.getContextClassLoader();
+        Thread thread = Thread.currentThread();
+        ClassLoader original = thread.getContextClassLoader();
         thread.setContextClassLoader(withoutActuator);
         try {
-          var started =
+          Object started =
               withoutActuator
                   .loadClass(WithoutTheActuator.class.getName())
                   .getMethod("start")
@@ -123,9 +124,9 @@ class KeycloakAutoConfigurationTest {
 
     @Test
     void aRefusedTokenIsDroppedAndTheCallTriedOnceMore() throws IOException {
-      var tokens = new AtomicInteger();
-      var users = new AtomicInteger();
-      var keycloak =
+      AtomicInteger tokens = new AtomicInteger();
+      AtomicInteger users = new AtomicInteger();
+      HttpServer keycloak =
           keycloak(
               tokens,
               exchange -> {
@@ -146,7 +147,7 @@ class KeycloakAutoConfigurationTest {
             .withPropertyValues("org4j.keycloak-admin.url=" + url(keycloak))
             .run(
                 context -> {
-                  var id =
+                  String id =
                       context
                           .getBean(KeycloakAdmin.class)
                           .createUser("aziz", "aziz@example.com", "pw", false, List.of());
@@ -161,7 +162,7 @@ class KeycloakAutoConfigurationTest {
 
     @Test
     void theReadTimeoutIsApplied() throws IOException {
-      try (var silent = new ServerSocket(0)) {
+      try (ServerSocket silent = new ServerSocket(0)) {
         runner
             .withPropertyValues(SETTINGS)
             .withPropertyValues(
@@ -169,7 +170,7 @@ class KeycloakAutoConfigurationTest {
                 "org4j.keycloak-admin.read-timeout=300ms")
             .run(
                 context -> {
-                  var started = System.nanoTime();
+                  long started = System.nanoTime();
                   assertThatThrownBy(() -> context.getBean(KeycloakAdmin.class).rotateSecret("c-1"))
                       .isInstanceOfSatisfying(
                           GeneralException.class,
@@ -185,11 +186,11 @@ class KeycloakAutoConfigurationTest {
 
   /** A Keycloak that issues a new token on every login and answers the realm's users with these. */
   private static HttpServer keycloak(AtomicInteger tokens, HttpHandler users) throws IOException {
-    var keycloak = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    HttpServer keycloak = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
     keycloak.createContext(
         "/realms/demo/protocol/openid-connect/token",
         exchange -> {
-          var token =
+          byte[] token =
               "{\"access_token\":\"t%d\",\"token_type\":\"Bearer\",\"expires_in\":300}"
                   .formatted(tokens.incrementAndGet())
                   .getBytes(StandardCharsets.UTF_8);
